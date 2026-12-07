@@ -7,6 +7,7 @@
 # v 1.0 Initial Release
 # v 2.0 Migrated to Code Template V 2.0 (au2mator Hook, a2m_ variables, KeyVault/Stored/Other authentication,
 #       multi language mails via Graph API or SMTP, multi language end user texts, log levels)
+# v 2.1 Bugfixes: try/catch with -ErrorAction Stop, failed deployments are reported as ERROR
 #
 # Init Release: 03.02.2020
 # Last Update: 07.12.2026
@@ -1021,19 +1022,26 @@ Write-au2matorLog -Type DEBUG -Text "TargetUserLanguage: $TargetUser_Language"
 Write-au2matorLog -Type INFO -Text "Import SCOM PS Module"
 Import-Module OperationsManager
 
-$SCOMManagementServer=Get-SCOMManagementServer -Name $OpsmgrServer
+# Fix v2.1: try/catch with -ErrorAction Stop, so a failed deployment sets $ErrorCount and the service reports ERROR (always COMPLETED before)
+try {
+    $SCOMManagementServer=Get-SCOMManagementServer -Name $OpsmgrServer -ErrorAction Stop
 
-if ($c_AgentType -eq "Full")
-{
-    Write-au2matorLog -Type INFO -Text "Try to install Full Agent"
+    if ($c_AgentType -eq "Full")
+    {
+        Write-au2matorLog -Type INFO -Text "Try to install Full Agent"
 
-    Install-SCOMAgent -DNSHostName $c_Computer -PrimaryManagementServer $SCOMManagementServer -Confirm:$false
+        Install-SCOMAgent -DNSHostName $c_Computer -PrimaryManagementServer $SCOMManagementServer -Confirm:$false -ErrorAction Stop
+    }
+    elseif ($c_AgentType -eq "Agentless")
+    {
+        Write-au2matorLog -Type INFO -Text "Try to add agentless Agent"
+
+        Add-SCOMAgentlessManagedComputer -DNSHostName $c_Computer -ManagedByManagementServer $SCOMManagementServer -Confirm:$false -ErrorAction Stop
+    }
 }
-elseif ($c_AgentType -eq "Agentless")
-{
-    Write-au2matorLog -Type INFO -Text "Try to add agentless Agent"
-
-    Add-SCOMAgentlessManagedComputer -DNSHostName $c_Computer -ManagedByManagementServer $SCOMManagementServer -Confirm:$false
+catch {
+    Write-au2matorLog -Type ERROR -Text "Failed to deploy SCOM Agent: $($_.Exception.Message)"
+    $ErrorCount = 1
 }
 
 
